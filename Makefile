@@ -8,3 +8,6 @@ build:
 
 start:
 	$(COMPOSE) up -d
+
+stop:
+	$(COMPOSE) down

@@ -6,10 +6,12 @@ services:
     container_name: app1
     environment:
       - PORT=3001
-      - NEIGHBOR_URL=http://app2:3002
+      - NEIGHBOR_URL=https://nginx2
       - NODE_ENV=production
     expose:
       - "3001"
+    volumes:
+      - ./certs:/app/certs:ro
     networks:
       - appnet
 
@@ -18,10 +20,12 @@ services:
     container_name: app2
     environment:
       - PORT=3002
-      - NEIGHBOR_URL=http://app1:3001
+      - NEIGHBOR_URL=https://nginx1
       - NODE_ENV=production
     expose:
       - "3002"
+    volumes:
+      - ./certs:/app/certs:ro
     networks:
       - appnet
 
@@ -29,9 +33,11 @@ services:
     build: ./nginx1
     container_name: nginx1
     ports:
-      - "8081:80"
+      - "8443:443"
     depends_on:
       - app1
+    volumes:
+      - ./certs:/etc/nginx/certs:ro
     networks:
       - appnet
 
@@ -39,9 +45,11 @@ services:
     build: ./nginx2
     container_name: nginx2
     ports:
-      - "8082:80"
+      - "9443:443"
     depends_on:
       - app2
+    volumes:
+      - ./certs:/etc/nginx/certs:ro
     networks:
       - appnet
 

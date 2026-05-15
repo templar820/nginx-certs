@@ -3,11 +3,11 @@ FROM node:18-alpine
 WORKDIR /app
 
 COPY package*.json ./
-
-RUN npm install
+RUN npm ci --omit=dev
 
 COPY . .
 
-EXPOSE 3001
+ENV NODE_ENV=production
+EXPOSE 3002
 
 CMD ["npm", "start"]
