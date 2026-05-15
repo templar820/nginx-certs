@@ -1,0 +1,94 @@
+# ============================================================
+# mTLS Service Interaction Tests
+# ============================================================
+# Setup (IntelliJ HTTP Client):
+#   Settings → Tools → HTTP Client → SSL Certificate →
+#   Add certificate: certs/tester.p12, password: tester123
+#
+# Or use curl with:
+#   --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt
+# ============================================================
+
+### [app1] Health check via nginx1
+# curl -s --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt https://localhost:8443/health
+GET {{nginx1}}/health
+
+> {%
+    client.test("app1 is healthy", function() {
+        client.assert(response.status === 200, "Expected 200");
+        client.assert(response.body.status === "ok", "Expected status ok");
+        client.assert(response.body.app === "app1", "Expected app1");
+    });
+%}
+
+### [app2] Health check via nginx2
+# curl -s --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt https://localhost:9443/health
+GET {{nginx2}}/health
+
+> {%
+    client.test("app2 is healthy", function() {
+        client.assert(response.status === 200, "Expected 200");
+        client.assert(response.body.status === "ok", "Expected status ok");
+        client.assert(response.body.app === "app2", "Expected app2");
+    });
+%}
+
+### [app1] Hello — проверяем что nginx передаёт CN клиента
+# curl -s --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt https://localhost:8443/hello
+GET {{nginx1}}/hello
+
+> {%
+    client.test("app1 hello returns clientCN", function() {
+        client.assert(response.status === 200, "Expected 200");
+        client.assert(response.body.clientCN === "tester", "Expected clientCN=tester");
+    });
+%}
+
+### [app2] Hello — проверяем что nginx передаёт CN клиента
+# curl -s --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt https://localhost:9443/hello
+GET {{nginx2}}/hello
+
+> {%
+    client.test("app2 hello returns clientCN", function() {
+        client.assert(response.status === 200, "Expected 200");
+        client.assert(response.body.clientCN === "tester", "Expected clientCN=tester");
+    });
+%}
+
+### [app1 → nginx2 → app2] Межсервисный вызов: app1 стучится к соседу
+# Внутри контейнера app1 использует сертификат app1.crt и обращается к nginx2
+# curl -s --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt https://localhost:8443/call-neighbor
+GET {{nginx1}}/call-neighbor
+
+> {%
+    client.test("app1 successfully calls app2 via nginx2", function() {
+        client.assert(response.status === 200, "Expected 200, got " + response.status);
+        client.assert(response.body.neighborResponse !== undefined, "Expected neighborResponse");
+        client.assert(
+            response.body.neighborResponse.message === "Привет из приложения 2",
+            "Expected message from app2"
+        );
+    });
+%}
+
+### [app2 → nginx1 → app1] Межсервисный вызов: app2 стучится к соседу
+# Внутри контейнера app2 использует сертификат app2.crt и обращается к nginx1
+# curl -s --cert certs/tester.crt --key certs/tester.key --cacert certs/ca.crt https://localhost:9443/call-neighbor
+GET {{nginx2}}/call-neighbor
+
+> {%
+    client.test("app2 successfully calls app1 via nginx1", function() {
+        client.assert(response.status === 200, "Expected 200, got " + response.status);
+        client.assert(response.body.neighborResponse !== undefined, "Expected neighborResponse");
+        client.assert(
+            response.body.neighborResponse.message === "Привет из приложения 1",
+            "Expected message from app1"
+        );
+    });
+%}
+
+### [НЕГАТИВНЫЙ ТЕСТ] Запрос без сертификата — должен вернуть 400
+# curl -s --cacert certs/ca.crt https://localhost:8443/hello
+# (без --cert и --key)
+GET {{nginx1}}/hello
+# Ожидаемый ответ: 400 No required SSL certificate was sent
